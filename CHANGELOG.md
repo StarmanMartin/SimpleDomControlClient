@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.171.2
+
+No changes of the client runtime; released in lockstep with SimpleDomControl 0.171.2 (an MCP condition for the
+agent benchmark, development only) and SimpleDomControlMCP 0.171.2.
+
 ## 0.171.1
 
 No changes of the client runtime; released in lockstep with SimpleDomControl 0.171.1 (MCP/REST accept the primary
