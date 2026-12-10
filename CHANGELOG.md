@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.172.0
+
+No changes of the client runtime; released in lockstep with SimpleDomControl 0.172.0 (`sdc_new_model --field` /
+`--access` generate model fields and the access rule; agent benchmark statistics and held-out tasks) and
+SimpleDomControlMCP 0.172.0.
+
 ## 0.171.2
 
 No changes of the client runtime; released in lockstep with SimpleDomControl 0.171.2 (an MCP condition for the
