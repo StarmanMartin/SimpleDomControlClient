@@ -394,4 +394,52 @@ describe("sdc_server_call", () => {
     ).rejects.toEqual({ timeout: true });
     expect(sink.calls).toEqual([]);
   });
+
+  test("a failing onProgress neither rejects nor blocks the call", async () => {
+    window.SERVER_CALL_VIA_WEB_SOCKET = true;
+    const consoleErrorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+    const { serverCall } = await loadFreshModules();
+    const socket = await openSocket(serverCall);
+
+    const response = serverCall.callServer("demo_app", "demo-controller", "/ignored", "job", {}, {
+      onProgress: () => {
+        throw new Error("ui broke");
+      },
+    });
+    await Promise.resolve();
+    const { id } = JSON.parse(socket.send.mock.calls[0][0]);
+    socket.emitMessage({ id, type: "sdc_progress", data: 1 });
+    socket.emitMessage({ id, type: "sdc_recall", data: "done" });
+    await expect(response).resolves.toBe("done");
+    expect(consoleErrorSpy).toHaveBeenCalled();
+
+    jest.spyOn($, "post").mockResolvedValue({ _return_data: "ok", _sdc_progress: [1] });
+    window.SERVER_CALL_VIA_WEB_SOCKET = false;
+    await expect(
+      serverCall.callServer("demo_app", "demo-controller", "/x", "job", {}, {
+        onProgress: () => {
+          throw new Error("ui broke");
+        },
+      }),
+    ).resolves.toBe("ok");
+  });
+
+  test("timeout undefined keeps the global default, 0 switches it off", async () => {
+    window.SERVER_CALL_VIA_WEB_SOCKET = true;
+    window.SDC_SERVER_CALL_TIMEOUT = 100;
+    try {
+      const { serverCall } = await loadFreshModules();
+      const socket = await openSocket(serverCall);
+      const withDefault = serverCall.callServer("a", "c", "/x", "slow", {}, { timeout: undefined });
+      const without = serverCall.callServer("a", "c", "/x", "slow", {}, { timeout: 0 });
+      jest.advanceTimersByTime(100);
+      await expect(withDefault).rejects.toEqual({ timeout: true });
+      await Promise.resolve();
+      const { id } = JSON.parse(socket.send.mock.calls[1][0]);
+      socket.emitMessage({ id, type: "sdc_recall", data: "late but fine" });
+      await expect(without).resolves.toBe("late but fine");
+    } finally {
+      delete window.SDC_SERVER_CALL_TIMEOUT;
+    }
+  });
 });

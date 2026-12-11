@@ -27,15 +27,14 @@ function normalizeArgs(args) {
  * @param {function} [options.onProgress] - called with every value the method sends with
  *   ``send_progress(channel, data)``, before the promise resolves (over HTTP all at once).
  * @param {number} [options.timeout] - milliseconds; the promise rejects with ``{timeout: true}``.
- *   Default: ``window.SDC_SERVER_CALL_TIMEOUT`` or none. The server is not stopped.
+ *   Default: ``window.SDC_SERVER_CALL_TIMEOUT`` or none; ``0`` means none. The server is not stopped.
  * @returns {Promise} the method's return value
  */
 export function callServer(app, controller, parsedContentUrl, funcName, args, options = {}) {
   args = normalizeArgs(args);
-  options = {
-    timeout: window.SDC_SERVER_CALL_TIMEOUT,
-    ...(options || {}),
-  };
+  options = { ...(options || {}) };
+  // ``timeout: 0`` switches the global default off; undefined/null uses it.
+  options.timeout = options.timeout ?? window.SDC_SERVER_CALL_TIMEOUT;
   if (window.SERVER_CALL_VIA_WEB_SOCKET) {
     return socketCallServer(app, controller, funcName, args, options);
   } else {
@@ -45,6 +44,18 @@ export function callServer(app, controller, parsedContentUrl, funcName, args, op
 
 function timeoutError() {
   return { timeout: true };
+}
+
+/** An error in the caller's onProgress must neither fail the call nor leave it pending. */
+function reportProgress(onProgress, value) {
+  if (!onProgress) {
+    return;
+  }
+  try {
+    onProgress(value);
+  } catch (e) {
+    console.error("serverCall onProgress failed:", e);
+  }
 }
 
 export function isConnected() {
@@ -80,9 +91,7 @@ function postCallServer(parsedContentUrl, funcName, args, options) {
   return $.post(request)
     .then((res) => {
       // Over HTTP the progress values come with the result.
-      if (options.onProgress) {
-        (res["_sdc_progress"] || []).forEach((value) => options.onProgress(value));
-      }
+      (res["_sdc_progress"] || []).forEach((value) => reportProgress(options.onProgress, value));
       const data = res["_return_data"];
       _handle_response(data);
       return data;
@@ -199,8 +208,8 @@ function _handle_response(data) {
     }
   } else if (data.type === "sdc_progress") {
     const request = data.id && OPEN_REQUESTS[data.id];
-    if (request && request.onProgress) {
-      request.onProgress(data.data);
+    if (request) {
+      reportProgress(request.onProgress, data.data);
     }
   } else {
     if (data.msg || data.header) {

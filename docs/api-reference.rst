@@ -161,7 +161,7 @@ Networking and models
 ``get(url, args)``
 ``post(url, args)``
 ``submitForm(form, url, method)``
-``serverCall(methodName, args)``
+``serverCall(methodName, args, {onProgress, timeout})``
 ``querySet(modelName, modelQuery = {})``
 ``noOpenModelRequests()``
 
