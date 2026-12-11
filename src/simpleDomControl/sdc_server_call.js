@@ -20,13 +20,31 @@ function normalizeArgs(args) {
   return args;
 }
 
-export function callServer(app, controller, parsedContentUrl, funcName, args) {
+/**
+ * Calls the server method ``funcName`` of a controller's view.
+ *
+ * @param {object} [options]
+ * @param {function} [options.onProgress] - called with every value the method sends with
+ *   ``send_progress(channel, data)``, before the promise resolves (over HTTP all at once).
+ * @param {number} [options.timeout] - milliseconds; the promise rejects with ``{timeout: true}``.
+ *   Default: ``window.SDC_SERVER_CALL_TIMEOUT`` or none. The server is not stopped.
+ * @returns {Promise} the method's return value
+ */
+export function callServer(app, controller, parsedContentUrl, funcName, args, options = {}) {
   args = normalizeArgs(args);
+  options = {
+    timeout: window.SDC_SERVER_CALL_TIMEOUT,
+    ...(options || {}),
+  };
   if (window.SERVER_CALL_VIA_WEB_SOCKET) {
-    return socketCallServer(app, controller, funcName, args);
+    return socketCallServer(app, controller, funcName, args, options);
   } else {
-    return postCallServer(parsedContentUrl, funcName, args);
+    return postCallServer(parsedContentUrl, funcName, args, options);
   }
+}
+
+function timeoutError() {
+  return { timeout: true };
 }
 
 export function isConnected() {
@@ -43,25 +61,36 @@ export function close() {
   }
 }
 
-function postCallServer(parsedContentUrl, funcName, args) {
+function postCallServer(parsedContentUrl, funcName, args, options) {
   args = {
     data: JSON.stringify(args),
     _sdc_func_name: funcName,
     _method: "sdc_server_call",
   };
-  return $.post({
+  const request = {
     url: parsedContentUrl,
     data: args,
     beforeSend: function (xhr, settings) {
       xhr.setRequestHeader("X-CSRFToken", window.CSRF_TOKEN);
     },
-  })
+  };
+  if (options.timeout) {
+    request.timeout = options.timeout;
+  }
+  return $.post(request)
     .then((res) => {
+      // Over HTTP the progress values come with the result.
+      if (options.onProgress) {
+        (res["_sdc_progress"] || []).forEach((value) => options.onProgress(value));
+      }
       const data = res["_return_data"];
       _handle_response(data);
       return data;
     })
     .catch((res) => {
+      if (res && res.statusText === "timeout") {
+        throw timeoutError();
+      }
       const data = res.responseJSON || {};
       data.is_error = true;
       _handle_response(data);
@@ -69,7 +98,7 @@ function postCallServer(parsedContentUrl, funcName, args) {
     });
 }
 
-function socketCallServer(app, controller, funcName, args) {
+function socketCallServer(app, controller, funcName, args, options) {
   let id = uuidv4();
   isConnected().then(() => {
     SDC_SOCKET.send(
@@ -85,8 +114,26 @@ function socketCallServer(app, controller, funcName, args) {
   });
 
   return new Promise((resolve, reject) => {
-    OPEN_REQUESTS[id] = [resolve, reject];
+    const request = { resolve, reject, onProgress: options.onProgress, timer: null };
+    if (options.timeout) {
+      request.timer = setTimeout(() => {
+        // A late reply finds no entry and is ignored.
+        delete OPEN_REQUESTS[id];
+        reject(timeoutError());
+      }, options.timeout);
+    }
+    OPEN_REQUESTS[id] = request;
   });
+}
+
+/** Removes the open request ``id`` and returns it (or undefined). */
+function takeRequest(id) {
+  const request = id && OPEN_REQUESTS[id];
+  if (request) {
+    clearTimeout(request.timer);
+    delete OPEN_REQUESTS[id];
+  }
+  return request;
 }
 
 function _connect() {
@@ -108,9 +155,8 @@ function _connect() {
         console.error("SDC Socket closed unexpectedly");
       }
       IS_CONNECTED = false;
-      for (const [key, value] of Object.entries(OPEN_REQUESTS)) {
-        value[1]({});
-        delete OPEN_REQUESTS[key];
+      for (const key of Object.keys(OPEN_REQUESTS)) {
+        takeRequest(key).reject({});
       }
 
       setTimeout(() => {
@@ -147,9 +193,14 @@ function _handle_response(data) {
     if (data.msg || data.header) {
       trigger("pushErrorMsg", data.header || "", data.msg || "");
     }
-    if (data.id && OPEN_REQUESTS[data.id]) {
-      OPEN_REQUESTS[data.id][1](data.data || null);
-      delete OPEN_REQUESTS[data.id];
+    const request = takeRequest(data.id);
+    if (request) {
+      request.reject(data.data || null);
+    }
+  } else if (data.type === "sdc_progress") {
+    const request = data.id && OPEN_REQUESTS[data.id];
+    if (request && request.onProgress) {
+      request.onProgress(data.data);
     }
   } else {
     if (data.msg || data.header) {
@@ -162,9 +213,9 @@ function _handle_response(data) {
       if (returnData && typeof returnData === "object" && (returnData.msg || returnData.header)) {
         trigger("pushMsg", returnData.header || "", returnData.msg || "");
       }
-      if (data.id && OPEN_REQUESTS[data.id]) {
-        OPEN_REQUESTS[data.id][0](data.data);
-        delete OPEN_REQUESTS[data.id];
+      const request = takeRequest(data.id);
+      if (request) {
+        request.resolve(data.data);
       }
     } else if (data.type && data.type === "sdc_event") {
       let { event } = data;
