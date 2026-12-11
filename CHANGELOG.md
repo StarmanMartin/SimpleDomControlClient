@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- `serverCall(name, args, {onProgress, timeout})` (also `callServer(..., options)`): `onProgress(value)` gets every
+  `send_progress` of the server method before the promise resolves (WebSocket message `sdc_progress`; over HTTP
+  the values come with the result as `_sdc_progress`). `timeout` in ms (default `window.SDC_SERVER_CALL_TIMEOUT`,
+  none if unset, `0` switches it off) rejects with `{timeout: true}`; a late reply is ignored. An error
+  thrown in `onProgress` is logged and does not affect the call. Needs SimpleDomControl with
+  `send_progress` (same version).
+
 ## 0.172.0
 
 No changes of the client runtime; released in lockstep with SimpleDomControl 0.172.0 (`sdc_new_model --field` /

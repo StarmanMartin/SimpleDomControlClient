@@ -234,7 +234,16 @@ export class AbstractSDC {
     return app.submitFormAndUpdateView(this, form, url, method);
   }
 
-  serverCall(methode, args) {
+  /**
+   * Calls the server method ``methode`` of this controller's view.
+   *
+   * @param {string} methode
+   * @param {object} [args] - keyword arguments of the server method
+   * @param {{onProgress?: function, timeout?: number}} [options] - ``onProgress(value)`` for every
+   *   ``send_progress`` of the method; ``timeout`` in ms rejects with ``{timeout: true}``.
+   * @returns {Promise}
+   */
+  serverCall(methode, args, options) {
     let re = /sdc_view\/([^/]+)/i;
     let app = this.contentUrl.match(re);
     if (!app || app.length < 2) {
@@ -251,6 +260,7 @@ export class AbstractSDC {
       this.parsedContentUrl ?? this.contentUrl,
       methode,
       args,
+      options,
     );
   }
 

@@ -214,6 +214,21 @@ Use ``serverCall(methodName, args)`` to invoke a backend controller method.
 For ``serverCall()`` to work, ``contentUrl`` must contain an ``sdc_view/<app>/``
 segment so the client can infer the backend app name.
 
+Long calls can report progress and time out:
+
+.. code-block:: javascript
+
+   this.serverCall("import_books", {}, {
+     onProgress: (p) => this.find(".bar").css("width", `${(100 * p.done) / p.total}%`),
+     timeout: 30000,
+   });
+
+``onProgress(value)`` gets every ``send_progress(channel, value)`` of the server
+method (``sdc_core.sdc_extentions.response``), before the promise resolves; over
+HTTP all values arrive with the result. ``timeout`` (ms) rejects the promise with
+``{timeout: true}``; the default is ``window.SDC_SERVER_CALL_TIMEOUT`` (none if
+unset, ``0`` switches it off). The server method keeps running.
+
 Model-aware forms
 -----------------
 
