@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.173.0
 
 ### Added
 - `serverCall(name, args, {onProgress, timeout})` (also `callServer(..., options)`): `onProgress(value)` gets every
