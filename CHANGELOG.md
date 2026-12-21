@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- `reconcile()` (also `refresh()` / `reload()`) matches `<textarea>` and `<select>` by `name` and `id`, as it
+  already did for `<input>`. Before, removing the first of several such fields kept the first DOM node under the
+  second one's name, so the remaining field showed the removed field's typed value or selection. Fields without
+  `name` or `id` and with the same content are still matched by position.
+
 ## 0.173.0
 
 ### Added
