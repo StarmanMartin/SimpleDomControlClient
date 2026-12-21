@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.174.0
 
 ### Fixed
 - `reconcile()` (also `refresh()` / `reload()`) matches `<textarea>` and `<select>` by `name` and `id`, as it
