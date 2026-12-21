@@ -299,3 +299,52 @@ describe('Reconcile data-* attributes (list delete)', () => {
         });
     });
 });
+
+// Regression: textareas/selects were keyed by tag only, so removing the first
+// of several kept the first node (and its typed value) under the second's name.
+describe('Reconcile form fields keep their own user state', () => {
+    beforeAll(() => app.updateJquery());
+
+    function run(oldHtml, newHtml, setState) {
+        document.body.innerHTML = '<div id="root">' + oldHtml + '</div>';
+        setState(document.querySelectorAll('#root > *'));
+        reconcile($('<div>' + newHtml + '</div>'), $('#root'));
+        // syncAttributes drops the root's id (the virtual root has none)
+        return [...document.querySelectorAll('body > div > *')];
+    }
+
+    test.each([
+        ['empty', '', ''],
+        ['same content', 'x', 'x'],
+    ])('removing the first textarea (%s)', (_, a, b) => {
+        const fields = run(
+            `<textarea name="t1">${a}</textarea><textarea name="t2">${b}</textarea>`,
+            `<textarea name="t2">${b}</textarea>`,
+            (els) => { els[0].value = 'first'; els[1].value = 'second'; },
+        );
+        expect(fields.length).toBe(1);
+        expect(fields[0].getAttribute('name')).toBe('t2');
+        expect(fields[0].value).toBe('second');
+    });
+
+    test('removing the first textarea keyed by id', () => {
+        const fields = run(
+            '<textarea id="t1"></textarea><textarea id="t2"></textarea>',
+            '<textarea id="t2"></textarea>',
+            (els) => { els[0].value = 'first'; els[1].value = 'second'; },
+        );
+        expect(fields.map((f) => [f.id, f.value])).toEqual([['t2', 'second']]);
+    });
+
+    test('removing the first select', () => {
+        const options = '<option value="a">a</option><option value="b">b</option><option value="c">c</option>';
+        const fields = run(
+            `<select name="s1">${options}</select><select name="s2">${options}</select>`,
+            `<select name="s2">${options}</select>`,
+            (els) => { els[0].value = 'b'; els[1].value = 'c'; },
+        );
+        expect(fields.length).toBe(1);
+        expect(fields[0].getAttribute('name')).toBe('s2');
+        expect(fields[0].value).toBe('c');
+    });
+});

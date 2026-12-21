@@ -433,17 +433,34 @@ function _reloadMethodHTML(controller, $dom, process) {
   return Promise.all(plist);
 }
 
+const FORM_FIELD_KEY_ATTRS = {
+  INPUT: [
+    ["name", ""],
+    ["type", "text"],
+    ["id", ""],
+  ],
+  TEXTAREA: [
+    ["name", ""],
+    ["id", ""],
+  ],
+  SELECT: [
+    ["name", ""],
+    ["id", ""],
+  ],
+};
+
 function getNodeKey(node) {
   if (node[0].nodeType === 3) {
     return `TEXT__${node[0].nodeValue}`;
   }
   const res = [node[0].tagName];
-  if (node[0].nodeName === "INPUT") {
-    [
-      ["name", ""],
-      ["type", "text"],
-      ["id", ""],
-    ].forEach(([key, defaultValue]) => {
+  // Form fields keep user state (value, selection) in DOM properties that
+  // syncAttributes does not copy, so a kept field must be the matching one.
+  // Without name/id in the key, removing the first of several textareas kept
+  // the first node and gave it the second one's name (with the first's value).
+  const keyAttrs = FORM_FIELD_KEY_ATTRS[node[0].nodeName];
+  if (keyAttrs) {
+    keyAttrs.forEach(([key, defaultValue]) => {
       const attr = node.attr(key) ?? defaultValue;
       if (attr) {
         res.push(attr);
