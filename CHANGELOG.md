@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.175.0
+
+No changes of the client runtime; released in lockstep with SimpleDomControl 0.175.0 (`update(..., sdc_notify=True)`
+notifies connected clients) and SimpleDomControlMCP 0.175.0.
+
 ## 0.174.0
 
 ### Fixed

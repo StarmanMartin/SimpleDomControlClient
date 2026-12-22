@@ -1,6 +1,6 @@
 {
   "name": "sdc_client",
-  "version": "0.174.0",
+  "version": "0.175.0",
   "description": "Simple Dom Control",
   "main": "src/index.js",
   "files": [
