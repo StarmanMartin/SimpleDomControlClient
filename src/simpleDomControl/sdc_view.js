@@ -478,17 +478,9 @@ function reconcileTree({ $element, id = [], parent = null }) {
     depth: id.length,
     idx: 0,
     getRealParent: () => parent,
-    getIdx: function () {
-      this.idx = Math.max(
-        0,
-        (this.getRealParent()?.getIdx() ?? -1) + $element.index() + 1,
-      );
-      return this.idx;
-    },
     op: null,
     parent,
   };
-  obj.getIdx.bind(obj);
   return [obj].concat(
     $element
       .contents()
@@ -512,6 +504,10 @@ export function reconcile($virtualNode, $realNode) {
   const depth = Math.max(...$new.concat($old).map((x) => x.depth));
   const op_steps = lcbDiff($old, $new, depth);
   let toRemove = [];
+  const staleNodes = new Set(
+    $old.filter((x) => x.op.type === "delete").map((x) => x.$element[0]),
+  );
+  const restoreFocus = rememberFocus($realNode[0]);
   // Controllers of kept real nodes that get a new controller instance from
   // their virtual counterpart (syncAttributes overwrites the data link).
   const replacedControllers = [];
@@ -519,22 +515,18 @@ export function reconcile($virtualNode, $realNode) {
   window.OPS = op_steps;
 
   op_steps.forEach((op_step, i) => {
-    const { op, $element, idx } = op_step;
+    const { op, $element } = op_step;
 
     if (op.type === "keep_counterpart") {
-      // The root of the real tree is the reconcile target and never moves;
-      // its index among its own (real) siblings is irrelevant.
-      let cIdx = op_step.parent ? op.counterpart.getIdx() : idx;
-      if (cIdx !== idx) {
-        const elemBefore = op_step.getBefore();
-        if (!elemBefore) {
-          op_step.getRealParent().$element.prepend(op.counterpart.$element);
-        } else {
-          op.counterpart.$element.insertAfter(elemBefore.$element);
-        }
-      }
-
+      // The root of the real tree is the reconcile target and never moves.
       if (op_step.parent) {
+        placeNode(
+          op.counterpart.$element[0],
+          op_step.getRealParent().$element[0],
+          op_step.getBefore()?.$element[0] ?? null,
+          staleNodes,
+        );
+
         const oldController = op.counterpart.$element.data(DATA_CONTROLLER_KEY);
         if (
           oldController &&
@@ -565,6 +557,60 @@ export function reconcile($virtualNode, $realNode) {
 
   toRemove.forEach(($element) => $element.safeRemove());
   removeReplacedControllers(replacedControllers);
+  restoreFocus();
+}
+
+/**
+ * Puts a kept node directly after `before` (or first in `parent`). A node that
+ * is already in place is not touched: detaching it, or one of its ancestors,
+ * would blur a focused field.
+ *
+ * @param {Node} node - kept real node
+ * @param {Node} parent - its parent after the update
+ * @param {Node|null} before - its previous sibling after the update
+ * @param {Set<Node>} staleNodes - real nodes this reconcile deletes
+ */
+function placeNode(node, parent, before, staleNodes) {
+  if (node.parentNode === parent) {
+    let prev = node.previousSibling;
+    while (prev && staleNodes.has(prev)) {
+      prev = prev.previousSibling;
+    }
+    if (prev === before) {
+      return;
+    }
+  }
+  parent.insertBefore(node, before ? before.nextSibling : parent.firstChild);
+}
+
+/**
+ * Remembers the focused element in `root` with its selection and scroll
+ * position. The returned function restores them if a necessary move blurred it.
+ *
+ * @param {Element} root
+ * @returns {function(): void}
+ */
+function rememberFocus(root) {
+  const element = document.activeElement;
+  if (!element || element === root || !root.contains(element)) {
+    return () => {};
+  }
+  const { selectionStart, selectionEnd, selectionDirection, scrollTop } =
+    element;
+  return () => {
+    if (!element.isConnected || document.activeElement === element) {
+      return;
+    }
+    element.focus({ preventScroll: true });
+    if (typeof selectionStart === "number") {
+      element.setSelectionRange(
+        selectionStart,
+        selectionEnd,
+        selectionDirection,
+      );
+    }
+    element.scrollTop = scrollTop;
+  };
 }
 
 /**

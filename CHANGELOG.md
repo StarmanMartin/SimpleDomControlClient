@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.175.1
+
+### Fixed
+- `reconcile()` (also `refresh()` / `reload()` and the live update of `<sdc-list-view>`) no longer moves kept DOM
+  nodes that are already in place, so a focused field keeps its focus. If a move is necessary (e.g. reordered
+  rows), focus, selection and scroll position are restored afterwards.
+- `reconcile()` no longer empties a list when its first row is deleted, and applies a changed row order.
+
 ## 0.175.0
 
 No changes of the client runtime; released in lockstep with SimpleDomControl 0.175.0 (`update(..., sdc_notify=True)`

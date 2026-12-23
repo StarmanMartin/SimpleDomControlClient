@@ -1,8 +1,8 @@
 {
   "name": "sdc_client",
-  "version": "0.175.0",
+  "version": "0.175.1",
   "description": "Simple Dom Control",
-  "main": "src/index.js",
+  "main": "dist/ugly.index.js",
   "files": [
     "dist",
     "src",
